@@ -91,9 +91,12 @@ export class Stage {
     this.resize();
   }
 
+  setFine(on) { if (this.fine !== on) { this.fine = on; this.resize(); } }
+
   resize() {
     const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight);
-    const q = this.settings.ratio, ratio = q < 1 ? q : Math.min(devicePixelRatio || 1, q);
+    const q = this.settings.ratio; let ratio = q < 1 ? q : Math.min(devicePixelRatio || 1, q);
+    if (this.fine && this.settings.post && !this.mobile) ratio = Math.max(ratio, Math.min(q, 1.5)); // Garage: feiner zeichnen
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h, false);
     if (this.composer) { this.composer.setPixelRatio(ratio); this.composer.setSize(w, h); }

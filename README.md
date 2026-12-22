@@ -19,7 +19,7 @@ Am Handy erscheinen Knöpfe, ein Gamepad funktioniert ebenfalls.
 
 ## Veröffentlichen
 
-Der Projektordner ist bereits die fertige Website, es gibt keinen Build-Schritt. Gebraucht werden `index.html`, `style.css`, `src/`, `vendor/`, `fonts/`.
+Der Projektordner ist bereits die fertige Website, es gibt keinen Build-Schritt. Gebraucht werden `index.html`, `style.css`, `src/`, `assets/`, `vendor/`, `fonts/`.
 
 - **GitHub Pages:** Repository hochladen, unter Settings > Pages den Branch und `/ (root)` wählen.
 - **Netlify:** Ordner auf app.netlify.com/drop ziehen (ohne `node_modules`).
@@ -51,4 +51,10 @@ Der Projektordner ist bereits die fertige Website, es gibt keinen Build-Schritt.
 - `node tools/probe.mjs sports 10`: Wirkung jedes Upgrades bei Stufe 10
 - `node tools/soak.mjs super,14,alps 30`: Bildrate und Speicher
 
-Lizenzen: Three.js (MIT), Schrift Saira (OFL), Texte liegen in `vendor/` und `fonts/`.
+- `node tools/cars-shot.mjs 12`: fotografiert alle Autos mit Upgrade-Stufe 12
+
+## Automodelle
+
+`assets/cars/*.bin` entstehen mit `node tools/cars.mjs <Ordner mit den Original-GLB>`. Zuordnung, Grösse und Materialien stehen oben in dieser Datei. Fehlt ein Modell, baut `src/scene/carModel.js` eine einfache Karosserie.
+
+Lizenzen: Three.js (MIT), Schrift Saira (OFL), Texte liegen in `vendor/` und `fonts/`. Automodelle: `assets/cars/LIZENZEN.md`. Der Urhebernachweis in den Einstellungen des Spiels muss für den Stiletto (CC BY 4.0) stehen bleiben.

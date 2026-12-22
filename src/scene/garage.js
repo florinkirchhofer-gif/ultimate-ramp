@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three';
 import { CarModel } from './carModel.js';
+import { carSettled, loadCar } from './carAssets.js';
 import { Particles } from './particles.js';
 import { Builder, canvasTexture, tint, damp, clamp, lerp, ridge, smooth } from './util.js';
 import { THEMES, createSky } from './worlds.js';
@@ -157,6 +158,8 @@ export class Garage {
   }
 
   showCar(id, paint, levels) {
+    this.want = id;
+    if (!carSettled(id)) { loadCar(id).then(() => { if (this.want === id) this.showCar(id, this.wantPaint, this.wantLevels); }); this.wantPaint = paint; this.wantLevels = levels; return; } // altes Auto bleibt stehen, bis das neue geladen ist
     const key = JSON.stringify([id, levels]);
     if (this.carKey === key) { this.car.setPaint(paint); this.mirror.setPaint(paint); return; }
     for (const c of [this.car, this.mirror]) if (c) { this.scene.remove(c.group); c.dispose(); }

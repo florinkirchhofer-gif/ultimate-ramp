@@ -85,6 +85,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .seg { display: flex; gap: 4px; }
 .seg button { flex: 1; min-height: 40px; border-radius: 5px; background: #eceae3; font-size: 14px; font-weight: 600; }
 .seg button[aria-pressed=true] { background: var(--ink); color: #fff; }
+.credits { font-size: 14px; color: var(--soft); margin: 10px 0 14px; } .credits a { color: inherit; }
 .note { font-size: 15px; color: var(--soft); margin: 0 2px 12px; }
 
 .rows { display: grid; gap: 10px; }

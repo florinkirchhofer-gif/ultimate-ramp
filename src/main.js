@@ -14,6 +14,7 @@ import { Garage } from './scene/garage.js';
 import { Landscape } from './scene/landscape.js';
 import { terrainHeight, createSky } from './scene/worlds.js';
 import { CarModel, STATIC } from './scene/carModel.js';
+import { loadCar } from './scene/carAssets.js';
 import { CameraRig, CAMERA_MODES } from './scene/cameraRig.js';
 import { damp, lerp, smooth, clamp } from './scene/util.js';
 import { GarageUi } from './ui/garageUi.js';
@@ -34,7 +35,7 @@ class Game {
     this.sound = new Sound(); this.sound.set(this.save.settings.sound, this.save.settings.volume);
     this.input = new Input();
     this.stage = new Stage($('view'), this.save.settings.quality);
-    this.garage = new Garage(this.stage.renderer);
+    this.garage = new Garage(this.stage.renderer); this.stage.setFine(true);
     this.rig = new CameraRig(); this.hud = new Hud();
     this.state = 'garage'; this.fast = false; this.paused = false; this.dirty = false;
     this.pose = { s: 0, x: 0, y: 0, pitch: 0 }; this.emit = 0; this.lastSpeed = 0; this.clock = 0;
@@ -133,7 +134,7 @@ class Game {
       <label class="field"><span>Grafik</span><select id="oQual">${opt({ auto: 'Automatisch', high: 'Hoch', medium: 'Mittel', low: 'Niedrig' }, o.quality)}</select></label>
       <label class="field"><span>Kamera</span><select id="oCam">${opt(CAMERA_MODES, o.camera)}</select></label>
       <label class="field"><span>Kamerawackeln</span><input type="checkbox" id="oShake"${o.shake ? ' checked' : ''}></label>
-      <table><tr><td>A D oder ← →</td><td>Lenken</td></tr><tr><td>Leertaste</td><td>Boost</td></tr><tr><td>W S oder ↑ ↓</td><td>Salto im Flug</td></tr><tr><td>C, F, E, M</td><td>Kamera, Zeitraffer, Beenden, Ton</td></tr></table>`, buttons, () => {
+      <table><tr><td>A D oder ← →</td><td>Lenken</td></tr><tr><td>Leertaste</td><td>Boost</td></tr><tr><td>W S oder ↑ ↓</td><td>Salto im Flug</td></tr><tr><td>C, F, E, M</td><td>Kamera, Zeitraffer, Beenden, Ton</td></tr></table>${inRun ? '' : CREDITS}`, buttons, () => {
       $('oSound').onchange = (e) => { o.sound = e.target.checked; this.sound.set(o.sound, o.volume); this.soundIcon(); };
       $('oVol').oninput = (e) => { o.volume = +e.target.value; this.sound.set(o.sound, o.volume); }; $('oVol').onchange = () => this.sound.click();
       $('oQual').onchange = (e) => { o.quality = e.target.value; this.stage.setQuality(o.quality); if (!inRun) this.dropWorld(); };
@@ -185,7 +186,8 @@ class Game {
     $('fade').classList.add('on'); await wait(230);
     $('garage').hidden = true; $('results').hidden = true;
     const s = this.save;
-    this.prepareWorld();
+    await loadCar(s.car);
+    this.stage.setFine(false); this.prepareWorld();
     this.stats = computeStats(s.car, s.levels, s.ballast, s.world, s.prestige.stars);
     this.run = new Run(this.track, this.stats);
     this.carKey = null; if (this.car) { this.land.scene.remove(this.car.group); this.car.dispose(); }
@@ -225,7 +227,7 @@ class Game {
     this.skipCount?.(); this.sound.click();
     if (again) return this.startRun();
     this.busy = true; $('fade').classList.add('on'); await wait(230);
-    this.showGarage(); this.busy = false; $('fade').classList.remove('on'); $('btnStart').focus({ preventScroll: true });
+    this.stage.setFine(true); this.showGarage(); this.busy = false; $('fade').classList.remove('on'); $('btnStart').focus({ preventScroll: true });
   }
 
   // ---------- Bild für Bild ----------
@@ -337,13 +339,17 @@ class Game {
   }
 }
 
+const CREDITS = `<p class="credits">3D-Autos: <a href="https://sketchfab.com/unityfan777" target="_blank" rel="noopener">Unity Fan</a> (CC0). Stiletto: <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept" target="_blank" rel="noopener">Car Concept</a> von Eric Chadwick, © Darmstadt Graphics Group, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, für das Spiel angepasst.</p>`;
+
 // ---------- Start ----------
 async function boot() {
   try { await Promise.race([Promise.all([document.fonts.load('800 40px Saira'), document.fonts.load('500 16px Saira')]), wait(2500)]); } catch { /* Ersatzschrift genügt */ }
   await new Promise((r) => { requestAnimationFrame(() => setTimeout(r, 0)); setTimeout(r, 300); });
+  await loadCar(loadSave().car);
   try {
     window.game = new Game();
     $('loading').classList.add('done'); setTimeout(() => $('loading').remove(), 600);
+    setTimeout(async () => { for (const c of CARS) await loadCar(c.id); }, 1500); // übrige Autos im Hintergrund
   } catch (err) {
     console.error(err);
     $('loadText').textContent = 'Die 3D-Grafik (WebGL 2) lässt sich in diesem Browser nicht starten. Bitte Hardwarebeschleunigung einschalten oder einen aktuellen Browser verwenden.';

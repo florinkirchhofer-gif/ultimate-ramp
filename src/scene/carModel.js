@@ -1,8 +1,10 @@
-// Fahrzeugmodelle. Die Karosserie wird aus Querschnitten entlang der Längsachse aufgespannt;
+// Fahrzeugmodelle. Normalfall: fertige 3D-Modelle aus carAssets.js, dazu Lack, Räder und sichtbare Upgrades.
+// Ersatz, falls ein Modell nicht lädt: Karosserie aus Querschnitten entlang der Längsachse aufgespannt;
 // jede Fläche bekommt über Zonen ihr Material (Lack, Glas, Licht ...). Vorne ist -z, Einheit Meter.
 import * as THREE from 'three';
 import { mergeGeometries, RoundedBoxGeometry } from 'three';
 import { clamp, lerp, smooth, damp } from './util.js';
+import { carAsset } from './carAssets.js';
 
 const AXLE = 1.3, WHEEL_R = 0.36, ARCH_R = 0.435;
 const STATIC = 0.083; // Einfederung im Stand
@@ -65,6 +67,17 @@ const DESIGN = {
     side: (p) => (p.v < 0.10 ? 'black' : p.v > 0.10 && p.v < 0.145 && Math.abs(p.z) < 0.85 ? 'neon' : p.z < -1.5 && p.v > 0.50 && p.v < 0.56 ? 'neon' : p.z > 0.45 && p.z < 0.84 && p.v > 0.2 && p.v < 0.56 ? 'black' : null),
     roofGlass: true, fin: true, covers: true, finish: { metalness: 0.55, roughness: 0.28, clearcoat: 1 },
   },
+};
+
+const METALLIC = { metalness: 0.5, roughness: 0.3, clearcoat: 1 };
+// Feinheiten der fertigen Modelle. scoop: Lufthutze [z, Grösse], glass: Deckkraft der Scheiben, wing: Höhe des Flügels über dem Heck
+const MODEL = {
+  starter: { finish: { metalness: 0.15, roughness: 0.4, clearcoat: 0.6 }, rim: '#6d7175', jetY: 0.62, pipeY: 0.27 },
+  sports: { finish: METALLIC, glass: 0.86, jetY: 0.62, pipeY: 0.3 },
+  muscle: { finish: METALLIC, jetY: 0.5, scoop: [-0.75, 1], pipeY: 0.27, wing: 0.95 },
+  super: { finish: METALLIC, glass: 0.72, rim: '#2a2d31', jetY: 0.62, pipeY: 0.27 },
+  hyper: { finish: METALLIC, jetY: 0.6, pipeY: 0.27 },
+  future: { finish: { metalness: 0.6, roughness: 0.25, clearcoat: 1 }, jetY: 0.46, pipeY: 0.22 },
 };
 
 /** Weiche Kurve durch Stützpunkte (monotone kubische Interpolation) */
@@ -262,6 +275,8 @@ function wheelGeometry(width, level, covers) {
   return { tire: strip(tire), rim: mergeGeometries(rim.map(strip)), disc: strip(axis(new THREE.CylinderGeometry(0.17, 0.17, 0.02, 28))) };
 }
 
+const SOFTEN = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight = min(outgoingLight, vec3(1.6));\n#include <opaque_fragment>'); };
+
 const FLAME = {
   uniforms: { time: { value: 0 }, power: { value: 0 }, core: { value: new THREE.Color('#bfe4ff') }, edge: { value: new THREE.Color('#ff5a12') } },
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
@@ -272,9 +287,38 @@ const FLAME = {
   }`,
 };
 
+/** Umbauten am fertigen Modell, angepasst an dessen Umriss */
+function modelParts(A, M, L) {
+  const S = new Shell(), { z0, z1, W } = A, rear = z1 - (M.wing || 0.3), dr = A.side(rear), wr = Math.min(0.92, W(rear));
+  if (L.aero >= 2 && L.aero < 5) S.box('carbon', wr * 1.5, 0.028, 0.2, 0, dr + 0.05, rear + 0.05, 0.25);
+  if (L.aero >= 5) {
+    const big = L.aero >= 11, y = Math.max(dr + 0.26, A.h * (big ? 1.04 : 0.97)), w = wr * (big ? 2.0 : 1.8);
+    S.add('carbon', new RoundedBoxGeometry(w, 0.034, 0.32, 2, 0.016).rotateX(0.14).translate(0, y, rear + 0.1));
+    if (big) S.add('carbon', new RoundedBoxGeometry(w, 0.024, 0.15, 2, 0.011).rotateX(0.42).translate(0, y + 0.1, rear + 0.26));
+    for (const s of [-1, 1]) {
+      S.box('black', 0.028, y - dr + 0.08, 0.15, s * 0.5, (y + dr) / 2 - 0.04, rear + 0.06);
+      S.add(big ? 'accent' : 'carbon', new RoundedBoxGeometry(0.022, big ? 0.24 : 0.13, 0.4, 2, 0.01).translate(s * (w / 2), y + 0.02, rear + 0.12));
+    }
+  }
+  if (L.aero >= 3) { // Frontsplitter: folgt der Kontur der Schnauze und steht wenige Zentimeter vor
+    const pts = []; for (let i = 0; i <= 14; i++) { const z = z0 + 0.6 * (i / 14) ** 1.6; pts.push([Math.max(0.12, W(z)) * (i ? 1.01 : 0.9), z - 0.05]); }
+    const shape = new THREE.Shape([...pts.map(([x, z]) => new THREE.Vector2(x, z)), ...pts.reverse().map(([x, z]) => new THREE.Vector2(-x, z))]);
+    S.add('carbon', new THREE.ExtrudeGeometry(shape, { depth: 0.018, bevelEnabled: false }).rotateX(Math.PI / 2).translate(0, Math.max(0.1, A.low(z0 + 0.25) + 0.012), 0));
+  }
+  if (L.aero >= 8) for (const x of [-0.45, -0.15, 0.15, 0.45]) S.box('carbon', 0.02, 0.12, 0.34, x, A.low(z1 - 0.3) + 0.05, z1 - 0.14);
+  if (L.engine >= 4 && M.scoop) {
+    const [z, size] = M.scoop, k = size * (L.engine >= 10 ? 1.2 : 1), a = Math.atan((A.mid(z + 0.22) - A.mid(z - 0.22)) / 0.44), y = A.mid(z);
+    S.add('carbon', new RoundedBoxGeometry(0.4 * k, 0.12 * k, 0.72, 4, 0.045).rotateX(-a - 0.05).translate(0, y + 0.01 * k, z));
+    S.box('black', 0.3 * k, 0.04 * k, 0.03, 0, y + 0.024 * k - Math.sin(a) * 0.35, z - 0.352, -a);
+  }
+  const pipes = L.engine >= 8 ? [-0.62, -0.5, 0.5, 0.62] : L.engine >= 3 ? [-0.55, 0.55] : [];
+  for (const x of pipes) { S.add('chrome', new THREE.CylinderGeometry(0.045, 0.045, 0.3, 18, 1, true).rotateX(Math.PI / 2).translate(x, M.pipeY, A.back(x, M.pipeY) - 0.1)); S.add('black', new THREE.CircleGeometry(0.042, 18).translate(x, M.pipeY, A.back(x, M.pipeY) + 0.01)); }
+  return S;
+}
+
 export class CarModel {
   constructor(id, paint, levels) {
-    const d = DESIGN[id];
+    const A = carAsset(id), M = MODEL[id], d = A ? { ...DESIGN[id], finish: M.finish } : DESIGN[id];
     this.group = new THREE.Group(); this.body = new THREE.Group(); this.group.add(this.body);
     const std = (o) => new THREE.MeshStandardMaterial(o);
     const neon = id === 'future' ? '#27e7ff' : '#ffffff';
@@ -291,29 +335,21 @@ export class CarModel {
       neon: std({ color: '#0b2a30', emissive: neon, emissiveIntensity: 1.7 }), neonRear: std({ color: '#300b18', emissive: '#ff2a5e', emissiveIntensity: 2.4 }),
       tire: std({ color: '#141517', roughness: 0.92 }), rim: std({ color: levels.tires >= 8 ? '#a8823a' : id === 'starter' && levels.tires < 3 ? '#8d8f90' : '#b9bdc1', metalness: 0.85, roughness: 0.28, side: THREE.DoubleSide }),
       caliper: std({ color: levels.susp >= 3 ? '#e02a18' : '#5b5e62', roughness: 0.4 }),
+      disc: std({ color: '#8b8f93', metalness: 0.9, roughness: 0.4, side: THREE.DoubleSide }), seat: std({ color: '#7d1712', roughness: 0.55, side: THREE.DoubleSide }),
     };
-    bodyShell(d, levels).build(this.mat, this.body);
-
-    const lv = Math.max(levels.tires, { starter: 0, sports: 3, muscle: 3, super: 5, hyper: 8, future: 8 }[id]);
-    const width = d.tire * (1 + Math.min(0.25, levels.tires * 0.015)), geo = wheelGeometry(width, lv, d.covers);
+    // Glanzlichter begrenzen, sonst flimmern hauchdünne Kanten der Karosserie
+    for (const [k, m] of Object.entries(this.mat)) if (!['head', 'tail', 'neon', 'neonRear'].includes(k)) m.onBeforeCompile = SOFTEN;
     this.wheels = [];
-    for (const [sx, z] of [[-1, -AXLE], [1, -AXLE], [-1, AXLE], [1, AXLE]]) {
-      const hub = new THREE.Group(), spin = new THREE.Group();
-      hub.position.set(sx * (d.track - 0.01), WHEEL_R, z);
-      const side = new THREE.Group(); if (sx < 0) side.rotation.y = Math.PI; // Felge zeigt nach aussen
-      for (const [g, m] of [[geo.tire, 'tire'], [geo.rim, 'rim'], [geo.disc, 'chrome']]) { const w = new THREE.Mesh(g, this.mat[m]); w.castShadow = true; spin.add(w); }
-      const cal = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.09, 0.17), this.mat.caliper); cal.position.set(0.02, 0.13, 0.05);
-      side.add(spin, cal); hub.add(side); this.group.add(hub);
-      this.wheels.push({ hub, spin, front: z < 0, sx });
-    }
+    if (A) this.fromAsset(A, M, levels); else this.fromSections(id, d, levels);
 
-    this.jets = nozzles(levels.boost); this.flames = [];
+    this.jets = nozzles(levels.boost).map(([x, y]) => (A ? [x, M.jetY + (y - 0.5) * 1.1] : [x, y])); this.flames = [];
     this.flameMat = new THREE.ShaderMaterial({ ...FLAME, uniforms: THREE.UniformsUtils.clone(FLAME.uniforms) });
-    const zr = d.z[1] + d.bulge * 0.6;
+    let zr = d.z[1] + d.bulge * 0.6;
     for (const [x, y] of this.jets) {
+      if (A) zr = A.back(x, y) - 0.03;
       const R = this.jets.length > 2 ? 0.085 : 0.11, n = new THREE.Mesh(new THREE.CylinderGeometry(R * 1.25, R * 0.8, 0.34, 20, 1, true).rotateX(Math.PI / 2), this.mat.chrome);
       n.position.set(x, y, zr); n.castShadow = true;
-      const inner = new THREE.Mesh(new THREE.CircleGeometry(R * 0.85, 20), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff7a2a').multiplyScalar(1.6) })); inner.position.set(x, y, zr - 0.05);
+      const inner = new THREE.Mesh(new THREE.CircleGeometry(R * 0.85, 20), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff7a2a').multiplyScalar(1.6) })); inner.position.set(x, y, zr + (A ? 0.12 : -0.05));
       const f = new THREE.Mesh(new THREE.ConeGeometry(R * 1.1, 3.4, 18, 8, true).rotateX(Math.PI / 2).translate(0, 0, 1.7), this.flameMat); f.position.set(x, y, zr + 0.1); f.visible = false; f.frustumCulled = false;
       this.body.add(n, inner, f); this.flames.push(f);
     }
@@ -321,18 +357,53 @@ export class CarModel {
     this.angle = 0; this.roll = 0; this.squat = 0; this.steer = 0; this.power = 0;
   }
 
+  /** Fertiges Modell: Karosserie, vier gleiche Räder, passende Umbauten */
+  fromAsset(A, M, levels) {
+    const m = this.mat, w = A.wheels, two = ['paint', 'black', 'trim', 'carbon', 'glass', 'tire', 'tail', 'head', 'caliper', 'plate'];
+    for (const k of two) m[k].side = THREE.DoubleSide;
+    if (M.rim && levels.tires < 8) m.rim.color.set(M.rim);
+    if (M.glass) { m.glass.transparent = true; m.glass.opacity = M.glass; }
+    const mesh = (role, g, to) => { const o = new THREE.Mesh(g, m[role] || m.trim); o.castShadow = role !== 'seat' && role !== 'head'; o.receiveShadow = !['head', 'tail', 'glass'].includes(role); to.add(o); return o; };
+    for (const [role, g] of A.body) mesh(role === 'rim' ? 'chrome' : levels.weight >= 6 && role === 'black' ? 'carbon' : role, g, this.body);
+    modelParts(A, M, levels).build(m, this.body);
+    const wide = 1 + Math.min(0.22, levels.tires * 0.012);
+    for (const [sx, front] of [[-1, true], [1, true], [-1, false], [1, false]]) {
+      const hub = new THREE.Group(), spin = new THREE.Group(), side = new THREE.Group(), r = front ? w.rf : w.r;
+      hub.position.set(sx * (front ? w.xf : w.x), r, front ? w.zf : w.zb); if (sx < 0) side.rotation.y = Math.PI;
+      side.scale.set(wide, r / w.r, r / w.r);
+      for (const [role, g] of A.wheel) mesh(role, g, role === 'caliper' ? side : spin);
+      side.add(spin); hub.add(side); this.group.add(hub); this.wheels.push({ hub, spin, front, sx, r });
+    }
+  }
+
+  /** Ersatz ohne Modelldatei */
+  fromSections(id, d, levels) {
+    bodyShell(d, levels).build(this.mat, this.body);
+    const lv = Math.max(levels.tires, { starter: 0, sports: 3, muscle: 3, super: 5, hyper: 8, future: 8 }[id]);
+    const width = d.tire * (1 + Math.min(0.25, levels.tires * 0.015)), geo = wheelGeometry(width, lv, d.covers);
+    for (const [sx, z] of [[-1, -AXLE], [1, -AXLE], [-1, AXLE], [1, AXLE]]) {
+      const hub = new THREE.Group(), spin = new THREE.Group();
+      hub.position.set(sx * (d.track - 0.01), WHEEL_R, z);
+      const side = new THREE.Group(); if (sx < 0) side.rotation.y = Math.PI; // Felge zeigt nach aussen
+      for (const [g, m] of [[geo.tire, 'tire'], [geo.rim, 'rim'], [geo.disc, 'chrome']]) { const w = new THREE.Mesh(g, this.mat[m]); w.castShadow = true; spin.add(w); }
+      const cal = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.09, 0.17), this.mat.caliper); cal.position.set(0.02, 0.13, 0.05);
+      side.add(spin, cal); hub.add(side); this.group.add(hub);
+      this.wheels.push({ hub, spin, front: z < 0, sx, r: WHEEL_R });
+    }
+  }
+
   setPaint(hex) { this.mat.paint.color.set(hex); this.mat.stripe.color.set(this.mat.paint.color.getHSL({}).l > 0.6 ? '#1a1c1f' : '#f2f0ea'); }
 
   /** Bewegliche Teile: Räder, Federung, Seitenneigung, Flamme */
   update(dt, { speed = 0, steer = 0, comp = [STATIC, STATIC], boost = false, accel = 0, side = 0, brake = false } = {}) {
-    this.angle -= Math.min(speed / WHEEL_R, 70) * dt;
+    this.angle -= Math.min(speed / this.wheels[2].r, 70) * dt;
     this.steer = damp(this.steer, steer, 9, dt); this.roll = damp(this.roll, clamp(side * 0.012, -0.09, 0.09), 7, dt);
     this.squat = damp(this.squat, clamp(accel * 0.0022, -0.05, 0.045), 5, dt);
     this.body.rotation.set(this.squat, 0, this.roll);
     for (const w of this.wheels) {
       w.spin.rotation.x = w.sx < 0 ? -this.angle : this.angle;
       const c = comp[w.front ? 0 : 1];
-      w.hub.position.y = WHEEL_R + damp(w.hub.position.y - WHEEL_R, clamp(c - STATIC, -0.11, 0.09), 40, dt);
+      w.hub.position.y = w.r + damp(w.hub.position.y - w.r, clamp(c - STATIC, -0.11, 0.09), 40, dt);
       if (w.front) w.hub.rotation.y = -this.steer * 0.32;
     }
     this.power = damp(this.power, boost ? 1 : 0, boost ? 14 : 9, dt);
@@ -341,6 +412,6 @@ export class CarModel {
     this.mat.tail.emissiveIntensity = brake ? 3.5 : 1.3;
   }
 
-  dispose() { this.group.traverse((o) => o.geometry?.dispose()); for (const m of Object.values(this.mat)) m.dispose(); this.flameMat.dispose(); }
+  dispose() { this.group.traverse((o) => { if (o.geometry && !o.geometry.userData.shared) o.geometry.dispose(); }); for (const m of Object.values(this.mat)) m.dispose(); this.flameMat.dispose(); }
 }
 export { STATIC };
