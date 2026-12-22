@@ -1,0 +1,20 @@
+{
+  "name": "ultimate-ramp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Ultimate Ramp – 3D-Browsergame. Zum Spielen ist kein Build und keine Installation nötig; npm wird nur für Tests und Werkzeuge gebraucht.",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test tests/",
+    "balance": "node tools/balance.mjs",
+    "test:browser": "node tools/browser-test.mjs",
+    "single": "node tools/single.mjs"
+  },
+  "devDependencies": {
+    "@fontsource-variable/saira": "^5.3.1",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "three": "^0.188.0"
+  }
+}

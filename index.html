@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>Ultimate Ramp</title>
+<meta name="claude:search" content="3D-Browsergame: Mit einem schwachen Auto eine endlose Rampe hinunterfahren, über Schanzen springen, Meter in Geld verwandeln und das Auto in der Garage mit Upgrades verbessern. Rampen- und Distanzspiel mit sechs Fahrzeugen und vier Welten, auf Deutsch.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="description" content="Fahr die Rampe hinunter, spring so weit du kannst und bau dein Auto immer weiter aus.">
+<meta name="theme-color" content="#17191c">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23d8301c'/%3E%3Cpath d='M4 9c9 0 9 13 18 13 3 0 5-2 6-6v10H4z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/saira.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.js" } }</script>
+</head>
+<body>
+<canvas id="view" aria-label="3D-Ansicht"></canvas>
+
+<div id="loading"><strong>Ultimate Ramp</strong><span id="loadText">Garage wird aufgeschlossen …</span></div>
+
+<main id="garage" class="screen" hidden>
+  <header class="top">
+    <h1>Ultimate Ramp</h1>
+    <dl class="facts">
+      <div><dt>Rekord</dt><dd id="fRecord"></dd></div>
+      <div><dt>Gesamtdistanz</dt><dd id="fTotal"></dd></div>
+      <div><dt>Fahrten</dt><dd id="fRuns"></dd></div>
+    </dl>
+    <div class="money" aria-live="polite"><span>Kontostand</span><b id="money"></b></div>
+    <button class="icon" id="btnSound" aria-label="Ton ein oder aus"></button>
+    <button class="icon" id="btnSettings" aria-label="Einstellungen"></button>
+  </header>
+
+  <section class="stagebox" id="stagebox" aria-label="Auto drehen: ziehen, zoomen: Mausrad">
+    <div class="views" role="group" aria-label="Ansicht">
+      <button data-view="front">Front</button><button data-view="side">Seite</button><button data-view="rear">Heck</button><button data-view="top">Oben</button>
+    </div>
+    <div class="carinfo">
+      <h2 id="carName"></h2>
+      <p id="carClass"></p>
+      <div class="paints" id="paints" role="group" aria-label="Lackfarbe"></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <nav class="tabs" id="tabs" role="tablist">
+      <button role="tab" data-tab="upgrades">Upgrades</button><button role="tab" data-tab="cars">Fahrzeuge</button><button role="tab" data-tab="worlds">Welten</button><button role="tab" data-tab="awards">Erfolge</button><button role="tab" data-tab="ledger">Konto</button>
+    </nav>
+    <div class="content" id="content"></div>
+  </section>
+
+  <div class="go">
+    <button id="btnStart"><span>Start</span><small id="startWorld"></small></button>
+  </div>
+</main>
+
+<div id="hud" class="screen" hidden>
+  <div class="dist"><b id="hDist">0</b><span>m</span><i id="hRecord"></i></div>
+  <div class="gain"><span id="hCoins"></span></div>
+  <div class="msgs" id="msgs" aria-live="polite"></div>
+  <div class="hudbtns">
+    <button class="icon" id="btnPause" aria-label="Pause"></button>
+    <button id="btnCam" title="Kamera wechseln (C)"></button>
+    <button id="btnFast" title="Zeitraffer (F)">Zeitraffer</button>
+    <button id="btnEnd" title="Fahrt beenden (E)">Beenden</button>
+  </div>
+  <div class="dash">
+    <div class="speed"><b id="hSpeed">0</b><span>km/h</span></div>
+    <div class="bar"><label>Tank</label><div><i id="hFuel"></i></div></div>
+    <div class="bar boost" id="hBoostRow"><label>Boost</label><div><i id="hBoost"></i></div></div>
+  </div>
+  <div class="air" id="hAir" hidden><b></b><span>Flugweite</span></div>
+  <div class="touch" id="touch">
+    <div class="pads"><button data-hold="left" aria-label="Links">◀</button><button data-hold="right" aria-label="Rechts">▶</button></div>
+    <div class="pads"><button data-hold="up" aria-label="Salto rückwärts" class="flip">↺</button><button data-hold="boost" id="tBoost" class="fire">Boost</button></div>
+  </div>
+  <p class="keys" id="keys"></p>
+</div>
+
+<div id="results" class="screen" hidden>
+  <section class="sheet" role="dialog" aria-labelledby="rTitle">
+    <p class="record" id="rRecord">Neuer Rekord</p>
+    <h2 id="rTitle"><b id="rDist"></b> m</h2>
+    <dl class="facts" id="rFacts"></dl>
+    <ul class="lines" id="rLines"></ul>
+    <div class="total"><span>Verdient</span><b id="rTotal">0 $</b></div>
+    <p class="balance">Kontostand <b id="rBalance"></b></p>
+    <button id="btnGarage" class="primary">Weiter zur Garage</button>
+    <button id="btnAgain" class="plain">Direkt nochmal fahren</button>
+  </section>
+</div>
+
+<div id="modal" class="screen" hidden><section class="dialog" role="dialog" aria-modal="true" id="dialog"></section></div>
+<div id="toasts" aria-live="polite"></div>
+<div id="fade"></div>
+<noscript>Dieses Spiel braucht JavaScript und WebGL.</noscript>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

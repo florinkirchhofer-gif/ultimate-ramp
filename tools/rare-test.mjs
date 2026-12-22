@@ -1,0 +1,27 @@
+// Seltene Wege im Browser: Kauf von Auto und Welt, Weltwechsel, Boost, Salto, Prestige, Spielstand löschen.
+import { chromium } from 'playwright-core';
+import assert from 'node:assert/strict';
+import { serve } from './serve.mjs';
+const server = await serve(0), browser = await chromium.launch({ channel: 'chrome', args: ['--ignore-gpu-blocklist', '--enable-gpu', '--mute-audio'] });
+const page = await browser.newPage({ viewport: { width: 1366, height: 768 } }), errors = [];
+page.on('pageerror', (e) => errors.push(String(e.stack))); page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+await page.addInitScript(() => localStorage.getItem('ultimate-ramp-save') || localStorage.setItem('ultimate-ramp-save', JSON.stringify({ money: 60000, stats: { earned: 60000 }, runs: 9, records: { alps: 12000 }, levels: Object.fromEntries(['engine', 'tires', 'aero', 'weight', 'boost', 'susp', 'tank', 'sponsor'].map((k) => [k, 8])), daily: { last: '2999-01-01', streak: 1 } })));
+const save = () => page.evaluate(() => JSON.parse(localStorage.getItem('ultimate-ramp-save')));
+await page.goto(`http://127.0.0.1:${server.address().port}/`); await page.waitForFunction(() => window.game); await page.waitForTimeout(700);
+await page.click('[data-tab=cars]'); await page.click('[data-act=buyCar][data-id=sports]'); await page.click('[data-act=buyCar][data-id=super]');
+let s = await save(); assert.equal(s.car, 'sports'); assert.ok(!s.cars.includes('super')); console.log('ok Autokauf, zu teures Auto abgelehnt');
+await page.click('[data-tab=worlds]'); await page.click('[data-act=buyWorld][data-id=canyon]'); assert.equal((await save()).world, 'canyon');
+await page.click('[data-paint="#6b2fa0"]'); assert.equal((await save()).paint.sports, '#6b2fa0'); console.log('ok Weltkauf, Lack');
+await page.click('#btnStart'); await page.waitForFunction(() => game.state === 'run' && !game.busy); await page.waitForFunction(() => game.run.car.time > 2);
+const b0 = await page.evaluate(() => game.run.car.boost); await page.keyboard.down('Space'); await page.waitForTimeout(500); await page.screenshot({ path: 'test-output/rare-boost.png' }); await page.keyboard.up('Space');
+assert.ok((await page.evaluate(() => game.run.car.boost)) < b0); assert.equal(await page.evaluate(() => game.paused), false); console.log('ok Boost');
+await page.waitForFunction(() => !game.run.car.grounded && game.run.car.airTime > 0.15, null, { timeout: 40000 }); await page.keyboard.down('KeyS'); await page.waitForTimeout(450);
+assert.ok(await page.evaluate(() => Math.abs(game.run.car.airSpin) > 0.4 || game.run.result.crashes + game.run.result.flips > 0)); await page.screenshot({ path: 'test-output/rare-salto.png' }); await page.keyboard.up('KeyS'); console.log('ok Salto-Steuerung');
+await page.keyboard.press('KeyE'); await page.waitForSelector('#results:not([hidden])'); await page.click('#btnGarage'); await page.waitForFunction(() => game.state === 'garage' && !game.busy);
+await page.click('[data-tab=worlds]'); await page.click('[data-act=selectWorld][data-id=alps]'); await page.click('#btnStart'); await page.waitForFunction(() => game.state === 'run' && !game.busy); assert.equal(await page.evaluate(() => game.land.world), 'alps');
+await page.keyboard.press('Escape'); await page.waitForSelector('#modal:not([hidden])'); await page.keyboard.press('Escape'); assert.equal(await page.evaluate(() => game.paused), false); console.log('ok Weltwechsel, Escape');
+await page.keyboard.press('KeyE'); await page.waitForSelector('#results:not([hidden])'); await page.click('#btnGarage'); await page.waitForFunction(() => game.state === 'garage' && !game.busy);
+await page.click('[data-tab=awards]'); await page.click('[data-act=prestige]'); await page.click('#dialog .primary'); s = await save(); assert.ok(s.prestige.stars > 0); assert.equal(s.levels.engine, 0); assert.deepEqual(s.cars, ['starter']); assert.equal(s.money, s.stats.earned - s.stats.spent); console.log('ok Prestige');
+await page.click('#btnSettings'); await page.click('#dialog .danger'); await page.keyboard.press('Escape'); assert.ok((await save()).prestige.stars > 0, 'Escape löscht nicht');
+await page.click('#btnSettings'); await page.click('#dialog .danger'); await page.click('#dialog .danger'); s = await save(); assert.equal(s.prestige.stars, 0); assert.equal(s.runs, 0); console.log('ok Spielstand löschen');
+assert.deepEqual(errors, []); console.log('BESTANDEN'); await browser.close(); server.close();
